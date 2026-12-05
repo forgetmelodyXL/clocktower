@@ -1,7 +1,7 @@
 {
   "name": "koishi-plugin-clocktower",
-  "description": "血染钟楼：钟楼百科角色资料与规则按需查询",
-  "version": "0.2.0",
+  "description": "血染钟楼：钟楼百科角色资料按需查询",
+  "version": "1.0.2",
   "main": "lib/index.js",
   "typings": "lib/index.d.ts",
   "files": [

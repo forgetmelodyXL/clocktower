@@ -1,6 +1,6 @@
 import { Context, Schema } from 'koishi'
 import { resolve } from 'node:path'
-import { ClocktowerWiki, LookupResult, PageResult, RULE_PAGES, WikiPage } from './crawler'
+import { ClocktowerWiki, LookupResult, PageResult, WikiPage } from './crawler'
 
 export const name = 'clocktower'
 
@@ -82,7 +82,7 @@ function truncate(text: string, maxLength = 2400) {
   if (text.length <= maxLength) return text
   const paragraphEnd = text.lastIndexOf('\n', maxLength)
   const end = paragraphEnd > maxLength * 0.8 ? paragraphEnd : maxLength
-  return `${text.slice(0, end).trim()}\n……本节较长，完整内容请查看来源页面。`
+  return `${text.slice(0, end).trim()}\n……内容过长，已截断。`
 }
 
 function offlineNotice(result: PageResult) {
@@ -93,18 +93,30 @@ function offlineNotice(result: PageResult) {
 function formatPage(result: PageResult, sectionQuery?: string): string {
   const { page } = result
   const sections = splitSections(page)
-  const command = page.kind === 'role' ? 'clocktower/角色' : 'clocktower/规则'
-  if (page.kind === 'rule' && !sectionQuery) {
-    return `【${page.title}】\n请选择章节：\n${sectionList(sections)}\n\n用法：${command} ${page.title} <章节名或编号>${offlineNotice(result)}\n来源：${page.sourceUrl}`
+  if (page.kind === 'rule') {
+    if (!sectionQuery) {
+      return `【${page.title}】\n请选择章节：\n${sectionList(sections)}\n\n用法：clocktower/规则 ${page.title} <章节名或编号>${offlineNotice(result)}\n来源：${page.sourceUrl}`
+    }
+    const section = selectSection(sections, sectionQuery)
+    if (!section) {
+      return `未在《${page.title}》中找到唯一匹配的“${sectionQuery}”章节。\n可选章节：\n${sectionList(sections)}`
+    }
+    return `【${page.title} · ${section.line}】\n${truncate(section.text || '本章节暂无文字内容。')}${offlineNotice(result)}\n来源：${page.sourceUrl}`
   }
-  if (!sections.length) return `【${page.title}】\n${truncate(page.text)}${offlineNotice(result)}\n来源：${page.sourceUrl}`
 
-  const query = sectionQuery ?? '角色能力'
-  const section = selectSection(sections, query)
-  if (!section) {
-    return `未在《${page.title}》中找到唯一匹配的“${query}”章节。\n可选章节：\n${sectionList(sections)}`
+  if (!sections.length) return `【${page.title}】\n${truncate(page.text)}${offlineNotice(result)}`
+  if (!sectionQuery) {
+    const defaults = ['角色能力', '角色简介']
+      .map(query => selectSection(sections, query))
+      .filter((section): section is DisplaySection => !!section?.text)
+    if (!defaults.length) return `【${page.title}】\n暂无角色能力和角色简介。${offlineNotice(result)}`
+    const content = defaults.map(section => `${section.line}\n${section.text || '本章节暂无文字内容。'}`).join('\n\n')
+    return `【${page.title}】\n${truncate(content, 3000)}${offlineNotice(result)}`
   }
-  return `【${page.title} · ${section.line}】\n${truncate(section.text || '本章节暂无文字内容。')}${offlineNotice(result)}\n\n其他章节：${sections.map(item => item.line).join('、')}\n用法：${command} ${page.title} <章节名或编号>\n来源：${page.sourceUrl}`
+
+  const section = selectSection(sections, sectionQuery)
+  if (!section) return `未在《${page.title}》中找到“${sectionQuery}”章节。`
+  return `【${page.title} · ${section.line}】\n${truncate(section.text || '本章节暂无文字内容。')}${offlineNotice(result)}`
 }
 
 function formatLookup(lookup: LookupResult, section?: string) {
@@ -124,23 +136,12 @@ export function apply(ctx: Context, config: Config) {
 
   ctx.command('clocktower/角色 [name] [section]', '查询血染钟楼角色资料')
     .action(async (_, roleName, section) => {
-      if (!roleName) return '用法：clocktower/角色 <角色名> [章节名或编号]\n例如：clocktower/角色 洗衣妇\n默认显示“角色能力”，可指定“范例”“提示与技巧”等章节。'
+      if (!roleName) return '请输入要查询的角色名称。'
       try {
         return formatLookup(await wiki.findRole(roleName), section)
       } catch (error) {
         logger.warn('角色查询失败：%s', error)
         return `角色查询失败：${error instanceof Error ? error.message : String(error)}`
-      }
-    })
-
-  ctx.command('clocktower/规则 [name] [section]', '查询血染钟楼规则')
-    .action(async (_, ruleName, section) => {
-      if (!ruleName) return `用法：clocktower/规则 <规则页名> [章节名或编号]\n可用规则页：\n${RULE_PAGES.join('\n')}`
-      try {
-        return formatLookup(await wiki.findRule(ruleName), section)
-      } catch (error) {
-        logger.warn('规则查询失败：%s', error)
-        return `规则查询失败：${error instanceof Error ? error.message : String(error)}`
       }
     })
 
