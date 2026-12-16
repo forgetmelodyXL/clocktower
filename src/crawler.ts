@@ -22,7 +22,7 @@ export const RULE_PAGES = [
   '规则调整提前公示',
 ] as const
 
-type PageKind = 'rule' | 'index' | 'role'
+export type PageKind = 'rule' | 'index' | 'role' | 'script'
 
 interface ParseLink {
   ns: number
@@ -131,7 +131,7 @@ export interface WikiOptions {
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 let lastRequestAt = 0
 
-async function request(url: string): Promise<Response> {
+export async function request(url: string): Promise<Response> {
   let lastError: Error | undefined
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const wait = lastRequestAt + REQUEST_INTERVAL - Date.now()
@@ -185,7 +185,7 @@ function absoluteUrl(value: string, base: string) {
   }
 }
 
-function normalizeHtml(html: string, base: string) {
+export function normalizeHtml(html: string, base: string) {
   const $ = cheerio.load(html)
   $('[href]').each((_, element) => {
     const href = $(element).attr('href')
@@ -207,7 +207,7 @@ function normalizeHtml(html: string, base: string) {
   return $.root().html() ?? html
 }
 
-function extractText(html: string) {
+export function extractText(html: string) {
   const $ = cheerio.load(html)
   $('script, style, .mw-editsection, #toc').remove()
   $('br').replaceWith('\n')
@@ -225,7 +225,7 @@ function extractText(html: string) {
     .trim()
 }
 
-function extractImages(html: string): WikiImage[] {
+export function extractImages(html: string): WikiImage[] {
   const $ = cheerio.load(html)
   const seen = new Set<string>()
   const images: WikiImage[] = []
@@ -242,17 +242,17 @@ function isRolePage(page: WikiPage) {
   return page.sections.some(section => section.line === '角色能力')
 }
 
-function fileStem(title: string) {
+export function fileStem(title: string) {
   const safeTitle = title.replace(/[<>:"/\\|?*\x00-\x1F]/g, '_').replace(/[. ]+$/g, '')
   const hash = createHash('sha1').update(title).digest('hex').slice(0, 8)
   return `${safeTitle || 'page'}-${hash}`
 }
 
-function normalizeTitle(title: string) {
+export function normalizeTitle(title: string) {
   return title.trim().replace(/\s+/g, '').toLocaleLowerCase()
 }
 
-function rankTitles(titles: string[], query: string) {
+export function rankTitles(titles: string[], query: string) {
   const normalizedQuery = normalizeTitle(query)
   const candidates = [...new Map(titles.map(title => [normalizeTitle(title), title])).values()]
   const exact = candidates.filter(title => normalizeTitle(title) === normalizedQuery)
@@ -268,7 +268,7 @@ function rankTitles(titles: string[], query: string) {
   return ranked.filter(item => item.score === bestScore).map(item => item.title)
 }
 
-async function readJson<T>(path: string): Promise<T | null> {
+export async function readJson<T>(path: string): Promise<T | null> {
   try {
     return JSON.parse(await readFile(path, 'utf8')) as T
   } catch {
@@ -282,14 +282,14 @@ async function readPage(path: string) {
   return page
 }
 
-async function writeJson(path: string, value: unknown) {
+export async function writeJson(path: string, value: unknown) {
   await mkdir(dirname(path), { recursive: true })
   const temporaryPath = `${path}.tmp`
   await writeFile(temporaryPath, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
   await rename(temporaryPath, path)
 }
 
-function isFresh(fetchedAt: string, maxAge: number) {
+export function isFresh(fetchedAt: string, maxAge: number) {
   const timestamp = Date.parse(fetchedAt)
   return Number.isFinite(timestamp) && Date.now() - timestamp <= maxAge
 }
@@ -326,11 +326,13 @@ export class ClocktowerWiki {
     rule: new Map(),
     index: new Map(),
     role: new Map(),
+    script: new Map(),
   }
   private cacheCatalogs: Record<PageKind, Map<string, PageSummary>> = {
     rule: new Map(),
     index: new Map(),
     role: new Map(),
+    script: new Map(),
   }
   private catalogTask?: Promise<void>
   private saveQueue: Promise<void> = Promise.resolve()
