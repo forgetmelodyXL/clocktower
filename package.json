@@ -17,9 +17,15 @@
     "blood-on-the-clocktower",
     "血染钟楼"
   ],
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --format=cjs --target=node18 --external:koishi --external:cheerio --external:pinyin-pro --outfile=lib/index.js && tsc -p tsconfig.json"
+  },
   "dependencies": {
     "cheerio": "^1.0.0",
     "pinyin-pro": "^3.29.5"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   },
   "peerDependencies": {
     "koishi": "^4.18.7"
